@@ -1,0 +1,349 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  password      String
+  image         String?
+  emailVerified DateTime?
+
+  role String @default("student")
+
+  loginAttempts Int       @default(0)
+  lockoutUntil  DateTime?
+  lastLoginAt   DateTime?
+
+  mfaEnabled Boolean @default(false)
+  mfaSecret  String?
+
+  emailVerificationToken       String?
+  emailVerificationTokenExpiry DateTime?
+  passwordResetToken           String?
+  passwordResetTokenExpiry     DateTime?
+
+  deletedAt DateTime?
+
+  theme              String  @default("light")
+  language           String  @default("en")
+  notificationsEmail Boolean @default(true)
+  notificationsInApp Boolean @default(true)
+
+  proficiencyLevel String @default("beginner")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  accounts        Account[]
+  sessions        Session[]
+  documents       Document[]
+  chatSessions    ChatSession[]
+  quizzes         Quiz[]
+  quizAttempts    QuizAttempt[]
+  progress        LearningProgress?
+  recommendations Recommendation[]
+  activityLogs    ActivityLog[]
+
+  @@index([email])
+  @@index([createdAt])
+  @@map("users")
+}
+
+model Document {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  title    String
+  fileName String
+  fileUrl  String
+  fileSize Int
+  fileType String @default("pdf")
+
+  content String?
+  summary String?
+
+  structure String? // JSON string
+
+  aiProcessingStatus String @default("pending")
+
+  accessLevel String @default("private")
+  sharedWith  String @default("") // JSON string
+
+  deletedAt DateTime?
+
+  uploadedAt DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  chunks DocumentChunk[]
+
+  @@index([userId])
+  @@index([aiProcessingStatus])
+  @@map("documents")
+}
+
+model DocumentChunk {
+  id         String   @id @default(cuid())
+  documentId String
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  content      String
+  chunkIndex   Int
+  startPage    Int?
+  endPage      Int?
+  sectionTitle String?
+
+  embedding String? // JSON array string
+
+  metadata String? // JSON string
+
+  createdAt DateTime @default(now())
+
+  @@index([documentId])
+  @@map("document_chunks")
+}
+
+model ChatSession {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  documentIds String @default("") // JSON string
+
+  title String
+
+  proficiencyLevel String    @default("intermediate")
+  messageCount     Int       @default(0)
+  lastMessageAt    DateTime?
+
+  deletedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  messages Message[]
+
+  @@index([userId])
+  @@map("chat_sessions")
+}
+
+model Message {
+  id        String      @id @default(cuid())
+  sessionId String
+  session   ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  role    String @default("user")
+  content String
+
+  citations String? // JSON string
+  metadata  String? // JSON string
+
+  createdAt DateTime @default(now())
+
+  @@index([sessionId])
+  @@map("messages")
+}
+
+model Quiz {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  documentIds String @default("") // JSON string
+
+  title       String
+  description String?
+
+  settings String? // JSON string
+
+  deletedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  questions Question[]
+  attempts  QuizAttempt[]
+
+  @@index([userId])
+  @@map("quizzes")
+}
+
+model Question {
+  id     String @id @default(cuid())
+  quizId String
+  quiz   Quiz   @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  type         String
+  questionText String
+
+  options String? // JSON string
+
+  correctAnswer String
+  explanation   String?
+
+  difficulty    String @default("medium")
+  sourceChunkId String?
+  order         Int
+
+  createdAt DateTime @default(now())
+
+  @@index([quizId])
+  @@map("questions")
+}
+
+model QuizAttempt {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  quizId String
+  quiz   Quiz   @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  score          Float
+  totalQuestions Int
+  correctAnswers Int
+
+  responses String // JSON string
+
+  startedAt   DateTime
+  completedAt DateTime @default(now())
+  timeTaken   Int
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([quizId])
+  @@map("quiz_attempts")
+}
+
+model LearningProgress {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  documentsReviewed Int @default(0)
+  totalChatSessions Int @default(0)
+  totalChatMessages Int @default(0)
+  quizzesAttempted  Int @default(0)
+  quizzesCompleted  Int @default(0)
+
+  averageQuizScore Float @default(0)
+  totalStudyTime   Int   @default(0)
+
+  currentStreak    Int       @default(0)
+  longestStreak    Int       @default(0)
+  lastActivityDate DateTime?
+
+  milestonesAchieved String? // JSON string
+  nextMilestone      String?
+
+  topicsStudied String? // JSON string
+
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+
+  @@map("learning_progress")
+}
+
+model Recommendation {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  type             String
+  topic            String
+  reason           String
+  priority         String @default("medium")
+  targetPercentage Int?
+
+  suggestedResources String? // JSON string
+
+  status String @default("active")
+
+  createdAt   DateTime  @default(now())
+  completedAt DateTime?
+
+  @@index([userId])
+  @@map("recommendations")
+}
+
+model ActivityLog {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  type       String
+  documentId String?
+  metadata   String? // JSON string
+
+  duration  Int?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("activity_logs")
+}
+
+model SummaryCache {
+  id         String @id @default(cuid())
+  documentId String
+
+  level  String
+  length String
+
+  content  String
+  keyTerms String @default("") // JSON string
+
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([documentId])
+  @@map("summary_cache")
+}
